@@ -23,3 +23,5 @@ coverage/
 # Local uploaded files (եթե ավատարները պահվում են տեղային uploads ֆոլդերում)
 server/uploads/*
 !server/uploads/.gitkeep
+
+.DS_Store
