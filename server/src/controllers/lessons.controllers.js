@@ -1,191 +1,276 @@
+const { pool } = require('../config/db');
 
-const {pool} = require('../config/db');
-
-
-// 1. Ստանալ Կուրսի պլեյլիստը (Միայն պարտադիր դաշտերը՝ առանց ծանր content-ի)
+/**
+ * GET /api/courses/:courseId/lessons
+ * Վերադարձնում է դասընթացի պլեյլիստը՝ յուրաքանչյուր դասի համար ներառելով
+ * մուտք գործած օգտատիրոջ is_completed (boolean) կարգավիճակը։
+ */
 const getLessons = async (req, res) => {
     try {
         const { courseId } = req.params;
         const userId = req.user.id;
         const userRole = req.user.role;
 
-        // Security Check
         if (userRole === 'student') {
             const enrollCheck = await pool.query(
                 'SELECT 1 FROM enrollments WHERE user_id = $1 AND course_id = $2',
                 [userId, courseId]
             );
             if (enrollCheck.rows.length === 0) {
-                return res.status(403).json({ message: 'Access Denied: You are not enrolled in this course.' });
+                return res.status(403).json({
+                    message: 'Access Denied: You are not enrolled in this course.',
+                });
             }
         }
 
-        // OPTIMIZATION: Քաշում ենք միայն պլեյլիստի համար անհրաժեշտ դաշտերը
-        // Եթե content դաշտը HTML էջ է, մենք այն չենք բեռնում այստեղ՝ խնայելով Bandwidth-ը:
         const result = await pool.query(
-            `SELECT id, course_id, title, video_url, order_index, created_at 
-             FROM lessons 
-             WHERE course_id = $1 
-             ORDER BY order_index ASC, id ASC`,
-            [courseId]
+            `
+            SELECT
+                l.id,
+                l.course_id,
+                l.title,
+                l.video_url,
+                l.content,
+                l.order_index,
+                l.created_at,
+                (lc.id IS NOT NULL) AS is_completed
+            FROM lessons l
+            LEFT JOIN lesson_completions lc
+                ON lc.lesson_id = l.id AND lc.user_id = $2
+            WHERE l.course_id = $1
+            ORDER BY l.order_index ASC, l.id ASC;
+            `,
+            [courseId, userId]
         );
 
-        res.status(200).json(result.rows);
+        return res.status(200).json(result.rows);
     } catch (error) {
         console.error('Get Lessons Error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        return res.status(500).json({ message: 'Internal server error' });
     }
 };
 
+/**
+ * POST /api/courses/:courseId/lessons/:lessonId/complete
+ * Idempotent endpoint. YouTube Player-ից մի քանի անգամ կանչվելիս սխալ չի տալիս
+ * (ON CONFLICT DO NOTHING) և վերադարձնում է դասընթացի թարմացված առաջընթացը։
+ */
+const completeLesson = async (req, res) => {
+    try {
+        const { courseId, lessonId } = req.params;
+        const userId = req.user.id;
+        const userRole = req.user.role;
+
+        // 1. Ստուգում ենք, որ դասը գոյություն ունի և իրականում պատկանում է տվյալ կուրսին (IDOR պաշտպանություն)
+        const lessonCheck = await pool.query(
+            'SELECT id FROM lessons WHERE id = $1 AND course_id = $2',
+            [lessonId, courseId]
+        );
+        if (lessonCheck.rows.length === 0) {
+            return res.status(404).json({ message: 'Lesson not found in this course.' });
+        }
+
+        // 2. Ուսանողը պետք է գրանցված լինի կուրսին՝ դասը ավարտած նշելու համար
+        if (userRole === 'student') {
+            const enrollCheck = await pool.query(
+                'SELECT 1 FROM enrollments WHERE user_id = $1 AND course_id = $2',
+                [userId, courseId]
+            );
+            if (enrollCheck.rows.length === 0) {
+                return res.status(403).json({
+                    message: 'Access Denied: You must be enrolled in this course.',
+                });
+            }
+        }
+
+        // 3. Idempotent գրանցում UNIQUE(user_id, lesson_id) սահմանափակման վրա
+        await pool.query(
+            `
+            INSERT INTO lesson_completions (user_id, lesson_id)
+            VALUES ($1, $2)
+            ON CONFLICT (user_id, lesson_id) DO NOTHING;
+            `,
+            [userId, lessonId]
+        );
+
+        // 4. Հաշվում ենք թարմացված առաջընթացը մեկ SQL հարցմամբ
+        const progressResult = await pool.query(
+            `
+            SELECT
+                COUNT(l.id)::int AS total_lessons_count,
+                COUNT(lc.lesson_id)::int AS completed_lessons_count
+            FROM lessons l
+            LEFT JOIN lesson_completions lc
+                ON lc.lesson_id = l.id AND lc.user_id = $1
+            WHERE l.course_id = $2;
+            `,
+            [userId, courseId]
+        );
+
+        const { total_lessons_count, completed_lessons_count } = progressResult.rows[0];
+        const progress_percentage =
+            total_lessons_count > 0
+                ? Math.round((completed_lessons_count / total_lessons_count) * 100)
+                : 0;
+
+        return res.status(200).json({
+            completed_lessons_count,
+            total_lessons_count,
+            progress_percentage,
+        });
+    } catch (error) {
+        console.error('Complete Lesson Error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
 
 const createLesson = async (req, res) => {
-    // ՏՐԱՆԶԱԿՑԻԱ: Վերցնում ենք հատուկ 1 client մեր Pool-ից,
-    // որպեսզի մի քանի քայլերը կատարվեն նույն խողովակով
-    const client = await pool.connect(); 
+    const client = await pool.connect();
 
     try {
         const { courseId } = req.params;
         const { title, video_url, content, order_index } = req.body;
 
-        if (!title) {
+        if (!title || title.trim() === '') {
             return res.status(400).json({ message: 'Lesson title is required.' });
         }
 
-        // 1. ՍԿՍՈՒՄ ԵՆՔ ՏՐԱՆԶԱԿՑԻԱՆ
         await client.query('BEGIN');
 
-        // 2. Ստեղծում ենք դասը
         const lessonQuery = `
             INSERT INTO lessons (course_id, title, video_url, content, order_index)
             VALUES ($1, $2, $3, $4, $5)
             RETURNING *;
         `;
-        const result = await client.query(lessonQuery, [courseId, title, video_url || null, content || null, order_index || 0]);
+        const result = await client.query(lessonQuery, [
+            courseId,
+            title.trim(),
+            video_url?.trim() || null,
+            content?.trim() || null,
+            order_index ?? 0,
+        ]);
         const newLesson = result.rows[0];
 
-        // 3. Վերցնում ենք դասընթացի անունը ծանուցման համար
         const courseInfo = await client.query('SELECT title FROM courses WHERE id = $1', [courseId]);
         const courseTitle = courseInfo.rows[0]?.title || 'Course';
 
-        // 4. ԾԱՆՈՒՑՈՒՄՆԵՐԻ ԳԵՆԵՐԱՑՈՒՄ (FAN-OUT) - BULK INSERT
+        // Fan-out ծանուցումների Bulk Insert՝ unnest-ով (1 հարցում N-ի փոխարեն)
         const enrolledUsers = await client.query(
-            'SELECT user_id FROM enrollments WHERE course_id = $1', 
+            'SELECT user_id FROM enrollments WHERE course_id = $1',
             [courseId]
         );
 
         if (enrolledUsers.rows.length > 0) {
             const message = `A new lesson has been added to the "${courseTitle}" course.`;
-            
-            // Պատրաստում ենք մեկ ընդհանուր վեկտորային հարցում (unnest)
-            // Փոխանակ 1000 հատ հարցում անելու, մենք Պոստգրեսին տալիս ենք 2 զանգված.
-            // Մեկում բոլոր User ID-ներն են, մյուսում՝ ծանուցման տեքստը:
-            const userIds = enrolledUsers.rows.map(row => row.user_id);
-            
-            const bulkInsertQuery = `
+            const userIds = enrolledUsers.rows.map((row) => row.user_id);
+
+            await client.query(
+                `
                 INSERT INTO notifications (user_id, course_id, message)
                 SELECT unnest($1::int[]), $2, $3;
-            `;
-            
-            // Կատարում ենք 1 ՄԻԱՍՆԱԿԱՆ ՀԱՐՑՈՒՄ
-            await client.query(bulkInsertQuery, [userIds, courseId, message]);
+                `,
+                [userIds, courseId, message]
+            );
         }
 
-        // 5. ԵԹԵ ԱՄԵՆ ԻՆՉ ԲԱՐԵՀԱՋՈՂ Է, ՀԱՍՏԱՏՈՒՄ ԵՆՔ ՓՈՓՈԽՈՒԹՅՈՒՆՆԵՐԸ ԲԱԶԱՅՈՒՄ
         await client.query('COMMIT');
 
-        res.status(201).json({
+        return res.status(201).json({
             message: 'Lesson created successfully',
-            lesson: newLesson
+            lesson: newLesson,
         });
-
     } catch (error) {
-        // ԵԹԵ ԽԱՓԱՆՈՒՄ ԵՂԱՎ, ՀԵՏ ԵՆՔ ՇՐՋՈՒՄ ԱՄԵՆ ԻՆՉ (ROLLBACK)
         await client.query('ROLLBACK');
         console.error('Create Lesson Error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        return res.status(500).json({ message: 'Internal server error' });
     } finally {
-        // ՎԵՐԱԴԱՐՁՆՈՒՄ ԵՆՔ ԿԱՊԸ ԱՎԱԶԱՆԻՆ (Pool), որպեսզի հիշողության արտահոսք չլինի
         client.release();
     }
 };
 
-// 2. Ջնջել դասը (Ապահովագրված Architecture)
 const deleteLesson = async (req, res) => {
     try {
-        const { lessonId } = req.params;
+        const { courseId, lessonId } = req.params;
         const userRole = req.user.role;
 
-        // DEFENSE IN DEPTH: Կրկնակի ստուգում հենց controller-ում
         if (userRole !== 'admin') {
-             return res.status(403).json({ message: 'Forbidden: Only administrators can delete lessons.' });
+            return res.status(403).json({
+                message: 'Forbidden: Only administrators can delete lessons.',
+            });
         }
 
-        // 'RETURNING id' ապահովում է նաև Ատոմային գործողություն (առանց նախապես ստուգելու գոյությունը)
-        const result = await pool.query('DELETE FROM lessons WHERE id = $1 RETURNING id;', [lessonId]);
+        const result = await pool.query(
+            'DELETE FROM lessons WHERE id = $1 AND course_id = $2 RETURNING id;',
+            [lessonId, courseId]
+        );
 
         if (result.rows.length === 0) {
             return res.status(404).json({ message: 'Lesson not found.' });
         }
 
-        res.status(200).json({ message: 'Lesson deleted successfully.' });
+        return res.status(200).json({ message: 'Lesson deleted successfully.' });
     } catch (error) {
         console.error('Delete Lesson Error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        return res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-// 3. Խմբագրել դասը (Data Sanitization & Defense)
 const updateLesson = async (req, res) => {
     try {
-        const { lessonId } = req.params;
+        const { courseId, lessonId } = req.params;
         const { title, video_url, content, order_index } = req.body;
         const userRole = req.user.role;
 
-        // DEFENSE IN DEPTH
         if (userRole !== 'admin') {
-            return res.status(403).json({ message: 'Forbidden: Only administrators can update lessons.' });
+            return res.status(403).json({
+                message: 'Forbidden: Only administrators can update lessons.',
+            });
         }
 
         if (!title || title.trim() === '') {
-            return res.status(400).json({ message: 'Lesson title is required and cannot be empty.' });
+            return res.status(400).json({
+                message: 'Lesson title is required and cannot be empty.',
+            });
         }
 
-        // COALESCE/FALLBACK: Եթե order_index-ը չեն փոխանցել կամ undefined է, 
-        // մենք փորձում ենք պահպանել հին արժեքը (որը լուծվում է COALESCE-ով SQL-ում) կամ զրոյացնում ենք:
-        // Այստեղ պարզության համար ես թարմացնում եմ նաև կարգը:
         const query = `
-            UPDATE lessons 
-            SET 
-                title = $1, 
-                video_url = NULLIF($2, ''), -- Եթե դատարկ string է ուղարկել, սարքում ենք NULL
-                content = NULLIF($3, ''), 
-                order_index = COALESCE($4, order_index) -- Եթե $4-ը NULL է, պահում է հին order_index-ը
-            WHERE id = $5
+            UPDATE lessons
+            SET
+                title = $1,
+                video_url = NULLIF($2, ''),
+                content = NULLIF($3, ''),
+                order_index = COALESCE($4, order_index)
+            WHERE id = $5 AND course_id = $6
             RETURNING *;
         `;
-        
-        // trim() ենք անում տվյալները մաքրելու համար (Data Sanitization)
+
         const result = await pool.query(query, [
-            title.trim(), 
-            video_url?.trim() || null, 
-            content?.trim() || null, 
-            order_index, 
-            lessonId
+            title.trim(),
+            video_url?.trim() || null,
+            content?.trim() || null,
+            order_index ?? null,
+            lessonId,
+            courseId,
         ]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ message: 'Lesson not found.' });
         }
 
-        res.status(200).json({ 
+        return res.status(200).json({
             message: 'Lesson updated successfully.',
-            lesson: result.rows[0]
+            lesson: result.rows[0],
         });
     } catch (error) {
         console.error('Update Lesson Error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        return res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-
-module.exports = { getLessons, createLesson,deleteLesson,updateLesson };
+module.exports = {
+    getLessons,
+    completeLesson,
+    createLesson,
+    deleteLesson,
+    updateLesson,
+};

@@ -6,6 +6,7 @@ const courseRoutes = require('./routes/course.routes');
 const enrollmentRoutes = require('./routes/enrollment.routes');
 const userRoutes = require('./routes/users.routes');
 const notificationRoutes = require('./routes/notifications.routes'); 
+const adminRoutes = require('./routes/admin.routes');
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use('/api/courses', courseRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/admin', adminRoutes);
 
 // 3. HEALTH CHECK
 app.get('/api/health', (req, res) => {
