@@ -1,108 +1,166 @@
 import React from 'react';
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  PlayCircle,
+} from 'lucide-react';
+import { ProgressBar } from './ProgressBar';
 import type { LessonData } from '../types';
 
 interface LessonPlaylistProps {
-    lessons: LessonData[];
-    activeLesson: LessonData | null;
-    userRole?: string;
-    onLessonSelect: (lesson: LessonData) => void;
-    onAddClick: () => void;
-    onEditClick: (lesson: LessonData) => void;
-    onDeleteClick: (e: React.MouseEvent, lessonId: number) => void;
+  lessons: LessonData[];
+  activeLesson: LessonData | null;
+  progressPercentage: number;
+  completedCount: number;
+  totalCount: number;
+  userRole?: string;
+  onLessonSelect: (lesson: LessonData) => void;
+  onAddClick: () => void;
+  onEditClick: (lesson: LessonData) => void;
+  onDeleteClick: (e: React.MouseEvent, lessonId: number) => void;
 }
 
 export const LessonPlaylist: React.FC<LessonPlaylistProps> = ({
-    lessons,
-    activeLesson,
-    userRole,
-    onLessonSelect,
-    onAddClick,
-    onEditClick,
-    onDeleteClick
+  lessons,
+  activeLesson,
+  progressPercentage,
+  completedCount,
+  totalCount,
+  userRole,
+  onLessonSelect,
+  onAddClick,
+  onEditClick,
+  onDeleteClick,
 }) => {
-    return (
-        <div className="bg-gray-900 rounded-2xl border border-gray-800 overflow-hidden lg:sticky lg:top-6 shadow-xl flex flex-col max-h-[85vh] h-full">
-            {/* Վերնագիր և "Ավելացնել" (Add) կոճակ */}
-            <div className="p-5 border-b border-gray-800 flex justify-between items-center bg-gray-900/95 backdrop-blur-sm z-10">
-                <h3 className="font-bold text-white text-lg">
-                    Course Content{' '}
-                    <span className="text-gray-500 text-sm font-normal ml-1">
-                        ({lessons.length})
-                    </span>
-                </h3>
-                {userRole === 'admin' && (
-                    <button
-                        onClick={onAddClick}
-                        className="flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-sm font-bold transition-all shadow-lg shadow-blue-900/20"
-                    >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-                        </svg>
-                        Add
-                    </button>
-                )}
-            </div>
+  const isAdmin = userRole === 'admin';
 
-            {/* Դասերի ցանկ */}
-            <div className="overflow-y-auto custom-scrollbar flex-1 p-2">
-                {lessons.length === 0 ? (
-                    <div className="p-8 text-center text-gray-500 text-sm">
-                        Playlist is empty.
-                    </div>
-                ) : (
-                    <div className="space-y-1">
-                        {lessons.map((lesson, index) => (
-                            <div
-                                key={lesson.id}
-                                onClick={() => onLessonSelect(lesson)}
-                                className={`group w-full text-left p-3.5 rounded-xl transition-all flex items-start justify-between cursor-pointer border ${
-                                    activeLesson?.id === lesson.id
-                                        ? 'bg-blue-900/20 border-blue-800/50'
-                                        : 'bg-transparent border-transparent hover:bg-gray-800/50'
-                                }`}
-                            >
-                                <div className="flex gap-3 items-start pr-2">
-                                    <div className={`mt-0.5 ${activeLesson?.id === lesson.id ? 'text-blue-500' : 'text-gray-600'}`}>
-                                        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                                        </svg>
-                                    </div>
-                                    <div className={`text-sm font-medium leading-tight ${activeLesson?.id === lesson.id ? 'text-white' : 'text-gray-300'}`}>
-                                        {index + 1}. {lesson.title}
-                                    </div>
-                                </div>
-                                
-                                {/* Ադմինի խմբագրման և ջնջման կոճակները յուրաքանչյուր դասի համար */}
-                                {userRole === 'admin' && (
-                                    <div className="flex opacity-0 group-hover:opacity-100 transition-all">
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                onEditClick(lesson);
-                                            }}
-                                            className="p-1.5 text-gray-500 hover:text-blue-500 hover:bg-blue-500/10 rounded-lg transition-all mr-1"
-                                            title="Edit Lesson"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                            </svg>
-                                        </button>
-                                        <button
-                                            onClick={(e) => onDeleteClick(e, lesson.id)}
-                                            className="p-1.5 text-gray-500 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
-                                            title="Delete Lesson"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
+  return (
+    <div className="flex max-h-[82vh] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 lg:sticky lg:top-20">
+      {/* Curriculum Header + Progress */}
+      <div className="border-b border-zinc-200 p-4 sm:p-5 dark:border-zinc-800">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              Course Curriculum
+            </h3>
+            <p className="mt-0.5 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+              {completedCount}/{totalCount} completed
+            </p>
+          </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onAddClick}
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Add</span>
+            </button>
+          )}
         </div>
-    );
+
+        <div className="mt-3.5">
+          <ProgressBar value={progressPercentage} showLabel={false} size="sm" />
+        </div>
+      </div>
+
+      {/* Lessons List */}
+      <div className="flex-1 overflow-y-auto p-2">
+        {lessons.length === 0 ? (
+          <div className="px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            No lessons published yet for this course.
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {lessons.map((lesson, index) => {
+              const isCurrent = activeLesson?.id === lesson.id;
+              const isDone = Boolean(lesson.is_completed);
+              const formattedIndex = String(index + 1).padStart(2, '0');
+
+              return (
+                <div
+                  key={lesson.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onLessonSelect(lesson)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onLessonSelect(lesson);
+                    }
+                  }}
+                  className={[
+                    'group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 text-left transition-colors',
+                    isCurrent
+                      ? 'border-indigo-200/80 bg-indigo-50/70 dark:border-indigo-800/60 dark:bg-indigo-950/30'
+                      : 'border-transparent hover:bg-zinc-100/70 dark:hover:bg-zinc-800/50',
+                  ].join(' ')}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    {isDone ? (
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        strokeWidth={2}
+                      />
+                    ) : isCurrent ? (
+                      <PlayCircle
+                        className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400"
+                        strokeWidth={1.75}
+                      />
+                    ) : (
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-500 tabular-nums dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+                        {formattedIndex}
+                      </span>
+                    )}
+
+                    <span
+                      className={[
+                        'line-clamp-1 text-sm font-medium',
+                        isCurrent
+                          ? 'text-zinc-950 dark:text-zinc-50'
+                          : isDone
+                            ? 'text-zinc-700 dark:text-zinc-300'
+                            : 'text-zinc-600 dark:text-zinc-400',
+                      ].join(' ')}
+                    >
+                      {lesson.title}
+                    </span>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditClick(lesson);
+                        }}
+                        aria-label={`Edit ${lesson.title}`}
+                        title="Edit Lesson"
+                        className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => onDeleteClick(e, lesson.id)}
+                        aria-label={`Delete ${lesson.title}`}
+                        title="Delete Lesson"
+                        className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };

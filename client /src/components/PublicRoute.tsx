@@ -2,24 +2,23 @@ import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 
-
 export const PublicRoute: React.FC = () => {
-  const { isAuthenticated, _hasHydrated } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const hasHydrated = useAuthStore((s) => s._hasHydrated);
 
-  // 1. Սպասում ենք մինչև Zustand-ը կարդա LocalStorage-ը
-  if (!_hasHydrated) {
+  if (!hasHydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 transition-colors duration-200">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-200 border-t-indigo-600 dark:border-zinc-800 dark:border-t-indigo-500" />
       </div>
     );
   }
 
-  // 2. Եթե յուզերը արդեն մուտք է գործել, նրան չի կարելի գնալ /login
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    const target = user?.role === 'admin' ? '/admin' : '/courses';
+    return <Navigate to={target} replace />;
   }
 
-  // 3. Եթե հյուր է (չգրանցված), թույլ ենք տալիս տեսնել Login/Register էջերը (Outlet)
   return <Outlet />;
 };

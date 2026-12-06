@@ -4,34 +4,18 @@ import { CourseCard } from '../components/CourseCard';
 import { useDashboard } from '../hooks/useDashboard';
 import { CourseCardSkeleton } from '../components/CourseCardSkeleton';
 
-// Հաստատուններ Skeleton քարտերի քանակի համար։
-// Հայտարարված են կոմպոնենտից դուրս՝ ամեն Re-render-ի ժամանակ V8 Heap-ում
-// նոր զանգվածների ավելորդ Memory Allocation-ից խուսափելու համար։
 const ENROLLED_SKELETONS = [1, 2, 3];
 const AVAILABLE_SKELETONS = [1, 2, 3, 4];
 
-/**
- * Dashboard Page (Presentation / Container Layer)
- * Ամբողջ տվյալների բեռնման, Debounced Search-ի և Enroll/Create լոգիկան
- * պատվիրակված է useDashboard Custom Hook-ին (Separation of Concerns)։
- * Այս կոմպոնենտը պատասխանատու է միայն UI դասավորության, Role-Based Rendering-ի
- * և ադմինի ֆորմայի տեղային վիճակի (Controlled Inputs) համար։
- */
-
 export const Dashboard: React.FC = () => {
-    // 1. GLOBAL STATE (Zustand Selector)
-    // Վերցնում ենք միայն user-ը, որպեսզի store-ի այլ դաշտերի փոփոխությունները ավելորդ re-render չանեն
     const user = useAuthStore((state) => state.user);
 
-    // Ընթեռնելի boolean դրոշակներ՝ կրկնվող user?.role ստուգումներից խուսափելու համար (DRY)
     const isAdmin = user?.role === 'admin';
     const isStudent = user?.role === 'student';
 
-    // 2. LOCAL FORM STATE (Controlled Inputs՝ միայն Admin-ի "Create Course" ֆորմայի համար)
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
 
-    // 3. BUSINESS LOGIC HOOK (Տվյալներ, որոնում և բոլոր գործողությունները)
     const {
         isLoading,
         searchTerm,
@@ -42,14 +26,8 @@ export const Dashboard: React.FC = () => {
         createCourse,
         enroll,
         unenroll,
-        handleCourseDeleted,
     } = useDashboard(user?.role);
 
-    /**
-     * 4. FORM SUBMIT HANDLER
-     * Կանխում է բրաուզերի ստանդարտ reload-ը, ստուգում է, որ դաշտերը միայն բացատներ չեն,
-     * և փոխանցում է onSuccess Callback՝ ֆորման մաքրելու համար միայն հաջող պահպանումից հետո։
-     */
     const handleCreateCourse = (e: React.FormEvent) => {
         e.preventDefault();
         if (!title.trim() || !description.trim()) return;
@@ -60,19 +38,16 @@ export const Dashboard: React.FC = () => {
         });
     };
 
-    // Ադմինի դեպքում ձախ կողմում կա ֆորմա (2 սյուն քարտ), ուսանողի դեպքում՝ ամբողջ լայնությամբ (3 սյուն)
     const availableCoursesGridClass = isAdmin
         ? 'grid grid-cols-1 md:grid-cols-2 gap-6'
         : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6';
 
     return (
         <div className="space-y-8">
-            {/* Վերևի Դեկորատիվ Բաններ (Header Banner) */}
             <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden transition-colors duration-200">
                 <div className="p-10 bg-gradient-to-r from-blue-600 to-indigo-700 flex justify-between items-center" />
             </div>
 
-            {/* --- ՈՒՍԱՆՈՂԻ ԳՐԱՆՑՎԱԾ ԴԱՍԸՆԹԱՑՆԵՐԸ (Role-Based UI: միայն Student) --- */}
             {isStudent && (
                 <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-blue-200 dark:border-blue-900/50 p-6 transition-colors duration-200">
                     <h2 className="text-xl font-bold text-blue-900 dark:text-blue-400 mb-4 flex items-center">
@@ -82,9 +57,7 @@ export const Dashboard: React.FC = () => {
                         My Enrolled Courses ({isLoading ? '...' : myEnrolledCourses.length})
                     </h2>
 
-                    {/* 3 վիճակների մշակում՝ Loading (Skeletons) -> Empty State -> Data Grid */}
                     {isLoading ? (
-                        // Skeleton Loading-ը կանխում է Cumulative Layout Shift (CLS) երևույթը
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {ENROLLED_SKELETONS.map((n) => (
                                 <CourseCardSkeleton key={n} />
@@ -97,14 +70,12 @@ export const Dashboard: React.FC = () => {
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {myEnrolledCourses.map((course) => (
-                                // key={course.id}-ը երաշխավորում է React-ի ճիշտ Reconciliation-ը
                                 <CourseCard
                                     key={course.id}
                                     course={course}
                                     isEnrolled={true}
                                     onUnenroll={unenroll}
                                     userRole={user?.role}
-                                    onDeleteSuccess={handleCourseDeleted}
                                 />
                             ))}
                         </div>
@@ -112,9 +83,7 @@ export const Dashboard: React.FC = () => {
                 </section>
             )}
 
-            {/* --- ԳԼԽԱՎՈՐ GRID (Ադմինի պանել + Հասանելի դասընթացների ցանկ) --- */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* --- ԱԴՄԻՆ ՊԱՆԵԼ (Role-Based UI: միայն Admin, Sticky դիրքավորումով) --- */}
                 {isAdmin && (
                     <aside className="lg:col-span-1">
                         <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-purple-200 dark:border-purple-900/50 overflow-hidden sticky top-24 transition-colors duration-200">
@@ -160,7 +129,6 @@ export const Dashboard: React.FC = () => {
                                             className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-600 outline-none resize-none transition-colors"
                                         />
                                     </div>
-                                    {/* Double Submit պաշտպանություն՝ disabled={isCreating} */}
                                     <button
                                         type="submit"
                                         disabled={isCreating}
@@ -178,11 +146,9 @@ export const Dashboard: React.FC = () => {
                     </aside>
                 )}
 
-                {/* --- ԲՈԼՈՐ ՀԱՍԱՆԵԼԻ ԴԱՍԸՆԹԱՑՆԵՐԸ --- */}
                 <section
                     className={`space-y-6 ${isAdmin ? 'lg:col-span-2' : 'lg:col-span-3'}`}
                 >
-                    {/* Վերնագիր և Որոնման Դաշտ (կապված է useDashboard-ի Debounce մեխանիզմին) */}
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                         <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
                             All Available Courses
@@ -214,7 +180,6 @@ export const Dashboard: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* 3 վիճակների մշակում՝ Loading -> Contextual Empty State -> Courses Grid */}
                     {isLoading ? (
                         <div className={availableCoursesGridClass}>
                             {AVAILABLE_SKELETONS.map((n) => (
@@ -240,7 +205,6 @@ export const Dashboard: React.FC = () => {
                                     isEnrolled={false}
                                     onEnroll={enroll}
                                     userRole={user?.role}
-                                    onDeleteSuccess={handleCourseDeleted}
                                 />
                             ))}
                         </div>

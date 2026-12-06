@@ -1,162 +1,306 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CommentsModal } from './CommentsModel';
+import toast from 'react-hot-toast';
+import {
+  Layout,
+  Server,
+  Network,
+  Container,
+  Cpu,
+  Heart,
+  CheckCircle2,
+  BookOpen,
+  Clock,
+  Users,
+  ArrowRight,
+  Play,
+  Loader2,
+  Eye,
+  Settings2,
+} from 'lucide-react';
 import { useCourseActions } from '../hooks/useCourseActions';
-import type { Course } from '../types';
+import type { Course, CourseCategory, UserRole } from '../types';
 
 interface CourseCardProps {
   course: Course;
-  isEnrolled?: boolean; 
-  onEnroll?: (courseId: number) => void; 
-  onUnenroll?: (courseId: number) => void; 
-  userRole?: string;
-  onDeleteSuccess?: (courseId: number) => void; 
+  isEnrolled?: boolean;
+  isEnrolling?: boolean;
+  onEnroll?: (courseId: number) => void;
+  onUnenroll?: (courseId: number) => void;
+  userRole?: UserRole | string;
 }
 
-export const CourseCard: React.FC<CourseCardProps> = ({ 
-  course, 
-  isEnrolled = false, 
-  onEnroll, 
-  onUnenroll, 
+interface CategoryVisual {
+  bannerBg: string;
+  iconBox: string;
+  iconColor: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}
+
+const CATEGORY_VISUALS: Record<CourseCategory, CategoryVisual> = {
+  Frontend: {
+    bannerBg: 'bg-indigo-50/70 dark:bg-indigo-950/30',
+    iconBox:
+      'border-indigo-200/80 bg-white/85 dark:border-indigo-800/60 dark:bg-zinc-900/85',
+    iconColor: 'text-indigo-600 dark:text-indigo-400',
+    Icon: Layout,
+  },
+  Backend: {
+    bannerBg: 'bg-emerald-50/70 dark:bg-emerald-950/30',
+    iconBox:
+      'border-emerald-200/80 bg-white/85 dark:border-emerald-800/60 dark:bg-zinc-900/85',
+    iconColor: 'text-emerald-600 dark:text-emerald-400',
+    Icon: Server,
+  },
+  'System Design': {
+    bannerBg: 'bg-violet-50/70 dark:bg-violet-950/30',
+    iconBox:
+      'border-violet-200/80 bg-white/85 dark:border-violet-800/60 dark:bg-zinc-900/85',
+    iconColor: 'text-violet-600 dark:text-violet-400',
+    Icon: Network,
+  },
+  DevOps: {
+    bannerBg: 'bg-amber-50/70 dark:bg-amber-950/25',
+    iconBox:
+      'border-amber-200/80 bg-white/85 dark:border-amber-800/60 dark:bg-zinc-900/85',
+    iconColor: 'text-amber-600 dark:text-amber-400',
+    Icon: Container,
+  },
+  'CS Core': {
+    bannerBg: 'bg-sky-50/70 dark:bg-sky-950/30',
+    iconBox:
+      'border-sky-200/80 bg-white/85 dark:border-sky-800/60 dark:bg-zinc-900/85',
+    iconColor: 'text-sky-600 dark:text-sky-400',
+    Icon: Cpu,
+  },
+};
+
+export const CourseCard: React.FC<CourseCardProps> = ({
+  course,
+  isEnrolled = false,
+  isEnrolling = false,
+  onEnroll,
   userRole,
-  onDeleteSuccess
 }) => {
   const navigate = useNavigate();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [commentsCount, setCommentsCount] = useState(course.comments_count || 0);
 
-  // Բիզնես լոգիկայի կցում մեր ստեղծած Custom Hook-ից
-  const { 
-      isLiked, likesCount, isLikeLoading, isDeleting, toggleLike, deleteCourse 
-  } = useCourseActions(course.id, course.is_liked_by_user, course.total_likes, onDeleteSuccess);
+  const initialLikes = course.likes_count ?? course.total_likes ?? 0;
+  const studentsCount = course.students_count ?? course.enrolled_count ?? 0;
+  const lessonsCount = course.lessons_count ?? 0;
+  const durationHours = course.duration_hours ?? 10;
+  const category: CourseCategory = course.category ?? 'Backend';
+  const level = course.level ?? 'Intermediate';
+  const techStack = course.tech_stack ?? [];
+
+  const { isLiked, likesCount, isLikeLoading, toggleLike } = useCourseActions(
+    course.id,
+    Boolean(course.is_liked_by_user),
+    initialLikes
+  );
+
+  const visual = CATEGORY_VISUALS[category] ?? CATEGORY_VISUALS.Backend;
+  const CategoryIcon = visual.Icon;
+
+  const isAdmin = userRole === 'admin';
+  const isStudent = userRole === 'student';
+  const isGuest = !userRole;
+
+  const visibleStack = techStack.slice(0, 3);
+  const extraStackCount = Math.max(0, techStack.length - 3);
+
+  const handleOpenCourse = () => {
+    if (isGuest) {
+      toast('Sign in to view course details');
+      navigate('/login');
+      return;
+    }
+    navigate(`/courses/${course.id}`);
+  };
+
+  const handleLikeClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isGuest) {
+      toast('Sign in to like courses');
+      navigate('/login');
+      return;
+    }
+    void toggleLike(userRole);
+  };
+
+  const handleEnrollClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isGuest) {
+      toast('Sign in to enroll in courses');
+      navigate('/login');
+      return;
+    }
+    if (onEnroll && !isEnrolling) {
+      onEnroll(course.id);
+    }
+  };
 
   return (
-    <>
-      <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm hover:shadow-md border border-gray-100 dark:border-gray-700 transition-all flex flex-col h-full group relative overflow-hidden">
-        
-       {/* --- ԱԴՄԻՆԻ OVERLAY --- */}
-        {userRole === 'admin' && (
-            <div className="absolute inset-x-0 top-0 bottom-[72px] bg-gray-900/85 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-center justify-center gap-4 z-20">
-                
-                {/* 1. ԴԻՏԵԼՈՒ ԿՈՃԱԿ */}
-                <button
-                    onClick={(e) => { e.preventDefault(); navigate(`/courses/${course.id}`); }}
-                    className="bg-green-500 hover:bg-green-400 text-white p-3.5 rounded-full shadow-xl transition-transform hover:scale-110 active:scale-95"
-                    title="View Content"
-                >
-                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    </svg>
-                </button>
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-all duration-200 hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700">
+      <div
+        onClick={handleOpenCourse}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleOpenCourse();
+          }
+        }}
+        className={`relative flex h-28 cursor-pointer items-center border-b border-zinc-100 px-5 dark:border-zinc-800/80 ${visual.bannerBg}`}
+        style={{
+          backgroundImage:
+            'radial-gradient(circle, rgba(113,113,122,0.16) 1px, transparent 1px)',
+          backgroundSize: '16px 16px',
+        }}
+      >
+        <div
+          className={`flex h-12 w-12 items-center justify-center rounded-xl border shadow-xs backdrop-blur-xs ${visual.iconBox}`}
+        >
+          <CategoryIcon
+            className={`h-6 w-6 ${visual.iconColor}`}
+            strokeWidth={1.75}
+          />
+        </div>
 
-                {/* 2. ԽՄԲԱԳՐԵԼՈՒ ԿՈՃԱԿ */}
-                <button
-                    onClick={(e) => { e.preventDefault(); navigate(`/courses/${course.id}`, { state: { openEdit: true, fromDashboardEdit: true } }); }}
-                    className="bg-blue-600 hover:bg-blue-500 text-white p-3.5 rounded-full shadow-xl transition-transform hover:scale-110 active:scale-95"
-                    title="Quick Edit"
-                >
-                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                    </svg>
-                </button>
-
-                {/* 3. ՋՆՋԵԼՈՒ ԿՈՃԱԿ */}
-                <button
-                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); deleteCourse(); }}
-                    disabled={isDeleting}
-                    className="bg-red-600 hover:bg-red-500 text-white p-3.5 rounded-full shadow-xl transition-transform hover:scale-110 active:scale-95 disabled:opacity-50"
-                    title="Delete Course"
-                >
-                    {isDeleting ? (
-                        <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    ) : (
-                        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                    )}
-                </button>
-            </div>
+        {isStudent && isEnrolled && (
+          <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 backdrop-blur-sm dark:border-emerald-800/60 dark:bg-zinc-900/90 dark:text-emerald-400">
+            <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+            <span>Enrolled</span>
+          </span>
         )}
 
-        <div className="flex-1 relative z-10">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2 pr-8">{course.title}</h3>
-          
-          {/* Հրաժարվել դասընթացից */}
-          {isEnrolled && onUnenroll && (
-             <button onClick={() => onUnenroll(course.id)} title="Drop Course" className="absolute top-0 right-0 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 p-1.5 rounded-lg transition-all opacity-0 group-hover:opacity-100">
-               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-               </svg>
-             </button>
-          )}
-          
-          <p className="text-gray-600 dark:text-gray-400 text-sm line-clamp-3 mb-4 mt-2">{course.description}</p>
+        <button
+          type="button"
+          onClick={handleLikeClick}
+          disabled={isLikeLoading}
+          aria-label={isLiked ? 'Unlike course' : 'Like course'}
+          className={[
+            'absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur-sm transition-colors',
+            isLiked
+              ? 'border-rose-200 bg-white/95 text-rose-600 dark:border-rose-900/70 dark:bg-zinc-900/95 dark:text-rose-400'
+              : 'border-zinc-200/80 bg-white/85 text-zinc-600 hover:border-zinc-300 hover:text-zinc-950 dark:border-zinc-700/80 dark:bg-zinc-900/85 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:text-zinc-50',
+          ].join(' ')}
+        >
+          <Heart
+            className={`h-3.5 w-3.5 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`}
+            strokeWidth={1.75}
+          />
+          <span>{likesCount}</span>
+        </button>
+      </div>
+
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-md bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+            {category}
+          </span>
+          <span className="rounded-md bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+            {level}
+          </span>
         </div>
 
-        <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-700 mt-auto relative z-10">
-         <div className="flex items-center gap-4 text-gray-500 dark:text-gray-400 text-sm font-medium">
-            
-            {/* Ուսանողների քանակ */}
-            <div className="flex items-center gap-1.5" title="Enrolled Students">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
-              <span>{course.enrolled_count || 0}</span>
-            </div>
+        <h3
+          onClick={handleOpenCourse}
+          className="mt-3 line-clamp-1 cursor-pointer text-lg font-semibold tracking-tight text-zinc-950 transition-colors group-hover:text-indigo-600 dark:text-zinc-50 dark:group-hover:text-indigo-400"
+          title={course.title}
+        >
+          {course.title}
+        </h3>
 
-            {/* Դասերի քանակ */}
-            <div className="flex items-center gap-1.5" title="Total Lessons/Videos">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              <span>{course.lessons_count || 0}</span>
-            </div>
+        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+          {course.description}
+        </p>
 
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Կոմենտների կոճակ */}
-            <button onClick={(e) => { e.preventDefault(); setIsModalOpen(true); }} className="flex items-center gap-1.5 px-2 py-1 rounded-full transition-all duration-200 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-              </svg>
-              <span className="text-sm font-bold">{commentsCount}</span>
-            </button>
-
-            {/* Լայքի կոճակ */}
-            <button 
-              onClick={(e) => { e.preventDefault(); toggleLike(userRole); }}
-              disabled={isLikeLoading || !userRole}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-full transition-all duration-200 ${
-                isLiked ? 'bg-red-50 dark:bg-red-900/20 text-red-600' : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500'
-              }`}
-            >
-              <svg className={`w-5 h-5 ${isLiked ? 'scale-110' : 'scale-100'}`} fill={isLiked ? "currentColor" : "none"} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={isLiked ? 0 : 2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-              </svg>
-              <span className="text-sm font-bold">{likesCount || 0}</span>
-            </button>
-          </div>
-        </div>
-
-        {userRole === 'student' && (
-          <div className="pt-3 flex justify-end relative z-10">
-            {isEnrolled ? (
-              <button onClick={() => navigate(`/courses/${course.id}`)} className="w-full bg-gray-900 text-white text-sm font-bold px-4 py-2 rounded-lg transition-colors">
-                Go to Course
-              </button>
-            ) : (
-              <button onClick={() => onEnroll && onEnroll(course.id)} className="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors">
-                Enroll Now &rarr;
-              </button>
+        {visibleStack.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {visibleStack.map((tech) => (
+              <span
+                key={tech}
+                className="rounded-md border border-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+              >
+                {tech}
+              </span>
+            ))}
+            {extraStackCount > 0 && (
+              <span className="rounded-md border border-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-500 tabular-nums dark:border-zinc-800 dark:text-zinc-400">
+                +{extraStackCount}
+              </span>
             )}
           </div>
         )}
+
+        <div className="mt-auto flex items-center gap-4 border-t border-zinc-100 pt-4 text-xs text-zinc-500 tabular-nums dark:border-zinc-800/80 dark:text-zinc-400">
+          <span className="inline-flex items-center gap-1.5">
+            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{lessonsCount} lessons</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{durationHours}h</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{studentsCount}</span>
+          </span>
+        </div>
+
+        <div className="mt-4">
+          {isAdmin ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate(`/courses/${course.id}`)}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+              >
+                <Eye className="h-4 w-4" strokeWidth={1.75} />
+                <span>Preview Course</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/admin')}
+                title="Manage in Studio"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+              >
+                <Settings2 className="h-4 w-4" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Studio</span>
+              </button>
+            </div>
+          ) : isStudent && isEnrolled ? (
+            <button
+              type="button"
+              onClick={() => navigate(`/courses/${course.id}`)}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+            >
+              <Play className="h-4 w-4" strokeWidth={1.75} />
+              <span>Continue Learning</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleEnrollClick}
+              disabled={isEnrolling}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white py-2.5 text-sm font-medium text-zinc-900 transition-colors hover:border-zinc-300 hover:bg-zinc-50 disabled:cursor-wait disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              {isEnrolling ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                  <span>Enrolling...</span>
+                </>
+              ) : (
+                <>
+                  <span>Enroll Now</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
-  
-      {isModalOpen && (
-        <CommentsModal 
-          courseId={course.id} courseTitle={course.title} isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)} onCommentAdded={() => setCommentsCount(prev => prev + 1)}
-        />
-      )}
-    </>
+    </article>
   );
 };
