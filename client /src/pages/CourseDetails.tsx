@@ -31,6 +31,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { EditCourseForm } from '../components/EditCourseForm';
 import { LessonModal } from '../components/LessonModal';
 import type { LessonData, LessonTabType } from '../types';
+import { LessonNotesRenderer } from '../components/LessonNotesRenderer';
 
 interface CourseLocationState {
   openEdit?: boolean;
@@ -501,9 +502,7 @@ export const CourseDetails: React.FC = () => {
                   <div className="p-5 sm:p-6">
                     {activeTab === 'notes' ? (
                       activeLesson.content ? (
-                        <div className="text-sm leading-relaxed text-zinc-700 whitespace-pre-line dark:text-zinc-300">
-                          {activeLesson.content}
-                        </div>
+                        <LessonNotesRenderer content={activeLesson.content} />
                       ) : (
                         <p className="text-sm text-zinc-500 dark:text-zinc-400">
                           No notes attached to this lesson.
