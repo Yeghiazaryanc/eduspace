@@ -11,6 +11,7 @@ const pool = new Pool({
     max:20,// Առավելագույն կապերի քանակը
     idleTimeoutMillis:30000,// Անգործուն կապի փակման ժամանակը (30 վայրկյան)
     connectionTimeoutMillis:2000,// Կապ հաստատելու առավելագույն սպասման ժամանակը (2 վայրկյան)
+    ssl:process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
 
 // Ֆունկցիա՝ բազայի հետ կապը թեստավորելու համար

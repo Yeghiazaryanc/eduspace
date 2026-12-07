@@ -11,7 +11,24 @@ const adminRoutes = require('./routes/admin.routes');
 const app = express();
 
 // 1. GLOBAL MIDDLEWARES (Նախապատրաստում)
-app.use(cors());
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+app.use(
+    cors({
+        origin: (origin, callback) => {
+            const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : null;
+            if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
+                return callback(null, true);
+            }
+            return callback(new Error('Not allowed by CORS'));
+        },
+        credentials: true,
+    })
+);
+
 app.use(express.json());
 
 // 2. API ROUTES (Բոլոր ռոութերը ԽԻՍՏ վերևում)
